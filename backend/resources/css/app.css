@@ -1,0 +1,24 @@
+@import 'tailwindcss' source(none);
+@source '../js';
+@source '../views';
+
+@theme {
+    --color-navy: #091c33;
+    --color-mint: #65ebd1;
+}
+
+@layer base {
+    button:enabled { cursor: pointer; }
+    button:disabled { opacity: 0.45; }
+    :focus-visible { outline: 3px solid #0d9488; outline-offset: 3px; }
+    body:has(dialog[open]) { overflow: hidden; }
+    h1 { @apply text-3xl font-bold tracking-tight; }
+    h2 { @apply text-lg font-semibold tracking-tight; }
+}
+
+@layer components {
+    .panel { @apply rounded-2xl border border-slate-200 bg-white shadow-xs; }
+    .nav-link { @apply flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-semibold hover:bg-white/10 hover:text-white; }
+    .nav-link svg { @apply size-5; }
+    .action { @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold enabled:hover:bg-slate-50; }
+}

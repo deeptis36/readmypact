@@ -1,0 +1,48 @@
+# Local configuration and private setup notes
+.env
+.env.*
+!.env.example
+*.local
+/SETUP-LOG.md
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Dependencies, Vite builds and the local Apache development switch
+node_modules/
+dist/
+dist-ssr/
+.vite/
+.vite-temp/
+.vite-active
+*.tsbuildinfo
+
+# Logs and test output
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+coverage/
+playwright-report/
+test-results/
+.eslintcache
+
+# Local tools and editor state
+/.agents/
+/.claude/
+/.codex/
+/.mcp.json
+/.vscode/*
+!/.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

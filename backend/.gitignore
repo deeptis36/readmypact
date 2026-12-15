@@ -1,0 +1,55 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+/auth.json
+/groq.service.php
+*.key
+*.pem
+*.p12
+*.pfx
+Homestead.json
+Homestead.yaml
+
+# Composer, npm and Vite
+/vendor/
+node_modules/
+/public/build/
+/public/fonts-manifest.dev.json
+/public/hot
+.vite/
+.vite-temp/
+*.tsbuildinfo
+
+# Laravel runtime files and local database backups
+/public/storage
+/storage/pail
+/database/*.sqlite*
+/database/*.sql
+/database/*.sql.gz
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Tests and analysis
+/.phpunit.cache/
+/.phpunit.result.cache
+/coverage/
+.phpactor.json
+_ide_helper.php
+
+# Local tools and editor state
+/.agents/
+/.claude/
+/.codex/
+/.mcp.json
+/.cursor/
+/.idea/
+/.nova/
+/.vscode/
+/.zed/
+.DS_Store
+Thumbs.db
+*.sw?
