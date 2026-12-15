@@ -2,6 +2,7 @@
 
 return [
     'groq' => [
+        'key' => env('GROQ_API_KEY'),
         'model' => env('GROQ_MODEL', 'qwen/qwen3.8-27b'),
     ],
     'frontend' => env('FRONTEND_URL', 'http://readmypact.local'),

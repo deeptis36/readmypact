@@ -26,6 +26,13 @@ export default defineConfig({
   plugins: [vue(), apacheDevServer()],
   server: {
     host: '127.0.0.1',
+    // Extend Vite's file restrictions for local setup notes and Apache files.
+    fs: {
+      deny: [
+        '.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**',
+        'SETUP-LOG.md', '.htaccess', '*.php', '.vite-active',
+      ],
+    },
     port: 5173,
     strictPort: true,
     allowedHosts: ['readmypact.local'],

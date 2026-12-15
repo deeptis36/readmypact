@@ -11,7 +11,7 @@ grep -qwF admin.readmypact.local /etc/hosts || printf '\n127.0.0.1 admin.readmyp
 sites=/etc/apache2/sites-available
 cp -n "$sites/readmypact.local.conf" "$sites/readmypact.local.conf.before-static"
 install -m 644 local/readmypact.local.conf local/admin.readmypact.local.conf "$sites/"
-a2enmod rewrite proxy proxy_http
+a2enmod rewrite headers proxy proxy_http
 a2ensite readmypact.local admin.readmypact.local
 apache2ctl configtest
 systemctl enable --now apache2
