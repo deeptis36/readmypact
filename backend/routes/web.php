@@ -41,6 +41,8 @@ Route::domain(parse_url(config('app.url'), PHP_URL_HOST))->group(function () {
         Route::put('/api/v1/profile/password', [ProfileController::class, 'updatePassword'])
             ->middleware('throttle:5,1,profile-password')->name('admin.profile.password');
         Route::patch('/api/v1/users/{user}/role', [AccountController::class, 'updateRole'])->middleware('can:manage-roles');
+        Route::put('/api/v1/users/{user}/password', [AccountController::class, 'updatePassword'])
+            ->middleware(['can:manage-roles', 'throttle:5,1,admin-user-password']);
         Route::view('/users', 'admin.app')->name('admin.users');
         Route::get('/api/v1/overview', [AccountController::class, 'overview'])->name('admin.overview');
         Route::get('/api/v1/users', [AccountController::class, 'index'])->name('admin.accounts');

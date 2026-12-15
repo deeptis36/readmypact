@@ -28,7 +28,7 @@ function filter(value) {
         </form>
         <div v-if="failed" class="p-5" role="alert">Unable to load users. <button class="action" @click="retry">Retry</button></div>
         <template v-else-if="data">
-            <UserTable :users="data.users" :roles="data.canManageRoles ? data.roles : null" />
+            <UserTable :users="data.users" :roles="data.canManageRoles ? data.roles : null" :can-manage-passwords="data.canManageRoles" />
             <div class="flex flex-wrap items-center gap-3 border-t border-slate-100 p-5 text-sm">
                 <span class="mr-auto">{{ data.total }} {{ data.total === 1 ? 'user' : 'users' }}</span>
                 <template v-if="data.lastPage > 1">

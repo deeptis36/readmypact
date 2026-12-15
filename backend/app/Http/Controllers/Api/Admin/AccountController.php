@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 class AccountController extends Controller
@@ -54,6 +56,28 @@ class AccountController extends Controller
         abort_if($user->google_id && ! UserRole::from($input['role'])->isMember(), 422, 'Google-only accounts cannot use the password-based admin login.');
         $user->role = $input['role'];
         $user->save();
+
+        return response()->noContent();
+    }
+
+    public function updatePassword(Request $request, User $user): Response
+    {
+        abort_if($request->user()->is($user), 403);
+        abort_if($user->google_id || $user->role->isMember(), 422, 'Passwords can only be changed for password-based admin accounts.');
+
+        $input = $request->validate([
+            'password' => [
+                'bail', 'required', 'string', 'min:12', 'confirmed', 'not_regex:/\x00/',
+                function (string $attribute, string $value, Closure $fail): void {
+                    if (config('hashing.driver') === 'bcrypt' && strlen($value) > 72) {
+                        $fail('The password must be at most 72 bytes.');
+                    }
+                },
+            ],
+        ]);
+
+        $user->password = Hash::make($input['password']);
+        $user->saveOrFail();
 
         return response()->noContent();
     }

@@ -1,15 +1,25 @@
 <script setup>
-import { inject, ref } from 'vue';
-import { Pencil } from '@lucide/vue';
+import { inject, reactive, ref } from 'vue';
+import { KeyRound, Pencil } from '@lucide/vue';
 import Avatar from './Avatar.vue';
 
-defineProps({ users: Array, roles: Array });
+defineProps({ users: Array, roles: Array, canManagePasswords: Boolean });
 function roleLabel(role) {
     return role === 'corporate' ? 'Corporate / Firm' : role.charAt(0).toUpperCase() + role.slice(1);
 }
 const token = inject('csrfToken');
 const saving = ref(false);
 const message = ref('');
+const passwordUserId = ref(null);
+const passwords = reactive({});
+function togglePasswordForm(user) {
+    if (passwordUserId.value === user.id) {
+        passwordUserId.value = null;
+        return;
+    }
+    passwords[user.id] ??= { password: '', confirmation: '' };
+    passwordUserId.value = user.id;
+}
 
 async function changeRole(user, event) {
     const select = event.target;
@@ -32,6 +42,29 @@ async function changeRole(user, event) {
         message.value = 'Role updated for ' + user.email;
     } catch {
         message.value = 'Unable to change role. Check your connection.';
+    } finally {
+        saving.value = false;
+    }
+}
+async function changePassword(user) {
+    saving.value = true;
+    message.value = '';
+    try {
+        const response = await fetch('/api/v1/users/' + user.id + '/password', {
+            method: 'PUT',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
+            body: JSON.stringify({ password: passwords[user.id]?.password, password_confirmation: passwords[user.id]?.confirmation }),
+        });
+        if (!response.ok) {
+            const body = await response.json();
+            message.value = body.errors?.password?.[0] || body.message || 'Unable to change password. Refresh and try again.';
+            return;
+        }
+        passwords[user.id] = { password: '', confirmation: '' };
+        passwordUserId.value = null;
+        message.value = 'Password changed for ' + user.email;
+    } catch {
+        message.value = 'Unable to change password. Check your connection.';
     } finally {
         saving.value = false;
     }
@@ -59,6 +92,11 @@ const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' });
                         <div class="min-w-0 wrap-anywhere">
                             <p class="flex flex-wrap items-center gap-2 font-semibold">
                                 {{ user.name }}
+                                <button v-if="canManagePasswords && ['admin', 'superuser'].includes(user.role) && user.id !== profile.id"
+                                    type="button" class="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100"
+                                    @click="togglePasswordForm(user)">
+                                    <KeyRound class="size-3" />Change password
+                                </button>
                                 <RouterLink v-if="user.id === profile.id" to="/profile"
                                     class="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100">
                                     <Pencil class="size-3" />Edit profile
@@ -67,6 +105,18 @@ const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' });
                             <p class="mt-1 text-xs text-slate-500">{{ user.email }}</p>
                         </div>
                     </div>
+                    <form v-if="passwordUserId === user.id" class="mt-3 flex flex-wrap items-end gap-2" @submit.prevent="changePassword(user)">
+                        <label class="grid gap-1 text-xs font-medium text-slate-600">New password
+                            <input v-model="passwords[user.id].password" type="password" required minlength="12" autocomplete="new-password"
+                                class="w-48 rounded-md border border-slate-300 px-2 py-1.5 text-sm">
+                        </label>
+                        <label class="grid gap-1 text-xs font-medium text-slate-600">Confirm password
+                            <input v-model="passwords[user.id].confirmation" type="password" required minlength="12" autocomplete="new-password"
+                                class="w-48 rounded-md border border-slate-300 px-2 py-1.5 text-sm">
+                        </label>
+                        <button class="action" :disabled="saving">Save password</button>
+                        <button type="button" class="text-sm text-slate-600" :disabled="saving" @click="passwordUserId = null">Cancel</button>
+                    </form>
                 </td>
                 <td>
                     <select v-if="roles && user.id !== profile.id" :value="user.role" :disabled="saving"
