@@ -34,7 +34,11 @@ class DocumentReviewService
      */
     public function review(#[SensitiveParameter] array $sources, array $skipped, string $mode): array
     {
-        $review = $mode === 'groq' ? $this->groq->analyze($sources) : $this->localReview($sources);
+        $review = match ($mode) {
+            'groq' => $this->groq->analyze($sources),
+            'questions' => $this->groq->suggestQuestions($sources, $skipped),
+            default => $this->localReview($sources),
+        };
 
         return $review + ['mode' => $mode, 'skipped' => $skipped];
     }

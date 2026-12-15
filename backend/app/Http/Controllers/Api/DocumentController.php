@@ -163,8 +163,8 @@ class DocumentController extends Controller
         $owner = $this->owner($request);
         $input = validator($request->post(), [
             'reader_token' => ['required', 'string', 'size:'.DocumentLimits::READER_TOKEN_LENGTH],
-            'mode' => ['required', 'in:local,groq'],
-            'consent' => ['required_if:mode,groq', 'accepted_if:mode,groq'],
+            'mode' => ['required', 'in:local,groq,questions'],
+            'consent' => ['required_if:mode,groq,questions', 'accepted_if:mode,groq,questions'],
         ])->validate();
         abort_unless($this->hasReaderAccess($request, $owner, $id, $input['reader_token']), 403);
         $row = DB::table('documents')->where('user_id', $owner)->where('id', $id)->first();
