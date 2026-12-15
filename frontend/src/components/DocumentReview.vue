@@ -119,14 +119,14 @@ async function copyIssuerQuestions() {
     <div class="actions">
       <button v-if="aiAvailable" :disabled="busy || pending" @click="helpAsk">Help me ask a question</button>
       <button :disabled="busy || pending" @click="review('local')">Check keywords locally</button>
-      <button v-if="aiAvailable" :disabled="busy || pending" @click="review('groq')">Send text to Groq for AI review</button>
+      <button v-if="aiAvailable" :disabled="busy || pending" @click="review('groq')">Expert review</button>
       <button v-if="result" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? 'Hide' : 'Show' }} review</button>
       <span v-if="pending" role="status">Reviewing text…</span>
     </div>
-    <small v-if="aiAvailable">AI review shares all extracted text with Groq, including any personal or confidential details.</small>
+    <small v-if="aiAvailable">ReadMyPact review shares all extracted text with Groq, including any personal or confidential details.</small>
     <p v-if="error" role="alert">{{ error }}</p>
     <div v-if="result && expanded" class="results">
-      <strong>{{ result.mode === 'local' ? 'Selected English keyword matches' : 'AI review' }}</strong>
+      <strong>{{ result.mode === 'local' ? 'Selected English keyword matches' : 'ReadMyPact review' }}</strong>
       <p>Only extracted text was checked. Scans, images and formatting are excluded. Check the original for errors and omissions. This does not verify authenticity or provide legal advice.</p>
       <p v-if="result.skipped.length" class="warning">Pages without readable text — {{ result.skipped.join(', ') }}</p>
       <h3>Questions to ask before signing</h3>

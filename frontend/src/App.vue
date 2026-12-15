@@ -256,7 +256,7 @@ function navigate(event: KeyboardEvent) {
     <section id="privacy" class="wrap detail" aria-labelledby="privacy-title">
       <h2 id="privacy-title">Your documents are encrypted.</h2>
       <div>
-        <p>ReadMyPact automatically encrypts uploaded documents. You can see filenames when signed in. To open a document, confirm your account password or verify with Google if you signed up through Google. Local checks stay on this server. Choosing AI review sends extracted text to Groq for analysis. ReadMyPact shows what it could and couldn’t verify. It doesn’t certify that a document is genuine or replace legal advice.</p>
+        <p>ReadMyPact automatically encrypts uploaded documents. You can see filenames when signed in. To open a document, confirm your account password or verify with Google if you signed up through Google. Local checks stay on this server. Choosing ReadMyPact review sends extracted text to Groq for analysis. ReadMyPact shows what it could and couldn’t verify. It doesn’t certify that a document is genuine or replace legal advice.</p>
         <a class="primary" href="#sample" @click="startTour">Explore the sample review
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V4m-7 7 7-7 7 7"/></svg>
         </a>
