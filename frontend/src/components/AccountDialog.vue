@@ -8,6 +8,7 @@ const api = '/member.php/api/v1/auth/'
 const dialog = ref<HTMLDialogElement>()
 const form = ref<HTMLFormElement>()
 const signedIn = ref(false)
+const userName = ref('')
 const roles = { individual: 'Individual', corporate: 'Corporate / Firm' } as const
 const role = ref<keyof typeof roles>('individual')
 const signup = ref(false)
@@ -44,6 +45,7 @@ async function request(action: string, fields?: FormData) {
     token = data.token
     google.value = data.google
     signedIn.value = Boolean(data.user)
+    userName.value = data.user?.name ?? ''
     if (signedIn.value && (fields || dialog.value?.open)) {
       location.assign('/upload')
       return
@@ -106,7 +108,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <a v-if="signedIn" class="account" href="/upload">Upload document</a>
+  <a v-if="signedIn" class="account" href="/upload">{{ userName }}</a>
   <a v-else class="account" :href="loginUrl" aria-haspopup="dialog" aria-label="Log in for individuals and firms"
     @click="openLink">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
