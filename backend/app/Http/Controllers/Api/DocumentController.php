@@ -164,15 +164,34 @@ class DocumentController extends Controller
         $input = validator($request->post(), [
             'reader_token' => ['required', 'string', 'size:'.DocumentLimits::READER_TOKEN_LENGTH],
             'mode' => ['required', 'in:local,groq,questions'],
-            'consent' => ['required_if:mode,groq,questions', 'accepted_if:mode,groq,questions'],
+            'consent' => ['sometimes', 'accepted'],
+            'refresh' => ['sometimes', 'boolean'],
         ])->validate();
         abort_unless($this->hasReaderAccess($request, $owner, $id, $input['reader_token']), 403);
         $row = DB::table('documents')->where('user_id', $owner)->where('id', $id)->first();
         abort_unless($row, 404);
+
+        if ($input['mode'] === 'questions' && ! ($input['refresh'] ?? false) && $row->question_review_ciphertext) {
+            return response()->json(json_decode(Crypt::decryptString($row->question_review_ciphertext), true, flags: JSON_THROW_ON_ERROR))
+                ->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
+        }
+
+        if (in_array($input['mode'], ['groq', 'questions'], true) && ($input['consent'] ?? null) !== '1' && ($input['consent'] ?? null) !== true) {
+            throw ValidationException::withMessages(['consent' => 'Please confirm before sending readable document text for AI review.']);
+        }
+
         $payload = $vault->unlock($row->ciphertext, "$owner:$id:$row->encrypted_name");
         $text = $reader->reviewText($payload);
 
-        return response()->json($service->review($text['sources'], $text['skipped'], $input['mode']))
+        $review = $service->review($text['sources'], $text['skipped'], $input['mode']);
+        if ($input['mode'] === 'questions') {
+            DB::table('documents')->where('user_id', $owner)->where('id', $id)->update([
+                'question_review_ciphertext' => Crypt::encryptString(json_encode($review, JSON_THROW_ON_ERROR)),
+                'updated_at' => now(),
+            ]);
+        }
+
+        return response()->json($review)
             ->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
     }
 }

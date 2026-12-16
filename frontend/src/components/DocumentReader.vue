@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import DocumentReview from './DocumentReview.vue'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = defineProps<{ item: { id: string; name: string }; token: string; googleAccount: boolean }>()
 const emit = defineEmits<{ close: []; expired: [] }>()
@@ -12,8 +12,66 @@ let readerToken: string | undefined
 const error = ref('')
 const busy = ref(false)
 const reviewing = ref(false)
+const reviewView = ref<'document' | 'concerns'>('document')
 const view = ref<{ reader_token: string; ai_available: boolean; page: number; pages: number; image?: string; text?: string }>()
+const highlights = ref<string[]>([])
 const controller = new AbortController()
+
+function normalizedWithOffsets(value: string) {
+  let normalized = ''
+  const offsets: number[] = []
+  let pendingSpace = false
+  for (let i = 0; i < value.length; i++) {
+    if (/\s/.test(value[i])) { pendingSpace = normalized.length > 0; continue }
+    if (pendingSpace) { normalized += ' '; offsets.push(i - 1) }
+    pendingSpace = false
+    normalized += value[i].toLocaleLowerCase()
+    offsets.push(i)
+  }
+  return { normalized, offsets }
+}
+
+const textParts = computed(() => {
+  const text = view.value?.text ?? ''
+  if (!text || !highlights.value.length) return [{ text, marked: false }]
+  const mapped = normalizedWithOffsets(text)
+  const ranges: { start: number; end: number }[] = []
+  for (const quote of highlights.value) {
+    const needle = normalizedWithOffsets(quote).normalized
+    if (!needle) continue
+    let from = 0
+    while (true) {
+      const at = mapped.normalized.indexOf(needle, from)
+      if (at < 0) break
+      const start = mapped.offsets[at]
+      const end = mapped.offsets[at + needle.length - 1] + 1
+      if (start !== undefined && end > start) ranges.push({ start, end })
+      from = at + needle.length
+    }
+  }
+  ranges.sort((a, b) => a.start - b.start)
+  const merged = ranges.reduce((out, range) => {
+    const previous = out[out.length - 1]
+    if (previous && range.start <= previous.end) previous.end = Math.max(previous.end, range.end)
+    else out.push({ ...range })
+    return out
+  }, [] as { start: number; end: number }[])
+  const parts: { text: string; marked: boolean }[] = []
+  let cursor = 0
+  for (const range of merged) {
+    if (range.start > cursor) parts.push({ text: text.slice(cursor, range.start), marked: false })
+    parts.push({ text: text.slice(range.start, range.end), marked: true })
+    cursor = range.end
+  }
+  if (cursor < text.length) parts.push({ text: text.slice(cursor), marked: false })
+  return parts.length ? parts : [{ text, marked: false }]
+})
+
+async function showHighlights(quotes: string[]) {
+  highlights.value = quotes
+  await nextTick()
+  document.querySelector('.text mark')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
 
 async function read(page = 1) {
   if (busy.value) return
@@ -90,14 +148,14 @@ onBeforeUnmount(clear)
     <p v-if="error" role="alert">{{ error }}</p>
     <article v-if="view" :aria-busy="busy">
       <DocumentReview v-if="/\.(pdf|docx?)$/i.test(item.name)" :id="item.id" :csrf="token" :reader-token="view.reader_token"
-        :ai-available="view.ai_available" :busy="busy" @busy="reviewing = $event" />
-      <div v-if="view.pages > 1" class="pager">
+        :ai-available="view.ai_available" :busy="busy" @busy="reviewing = $event" @highlights="showHighlights" @view="reviewView = $event" />
+      <div v-if="view.pages > 1 && reviewView === 'document'" class="pager">
         <button :disabled="busy || reviewing || view.page === 1" @click="read(view.page - 1)">Previous</button>
         <span aria-live="polite">{{ view.page }} / {{ view.pages }}</span>
         <button :disabled="busy || reviewing || view.page === view.pages" @click="read(view.page + 1)">Next</button>
       </div>
-      <img v-if="view.image" :src="view.image" :alt="item.name + ', page ' + view.page">
-      <div v-else class="text">{{ view.text }}</div>
+      <img v-if="view.image && reviewView === 'document'" :src="view.image" :alt="item.name + ', page ' + view.page">
+      <div v-else-if="reviewView === 'document'" class="text"><template v-for="(part, index) in textParts" :key="index"><mark v-if="part.marked">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></div>
     </article>
   </dialog>
 </template>
@@ -118,4 +176,5 @@ a, [role="status"] { display: block; padding: 18px; color: var(--teal) }
 [role="alert"] { color: #ae2935; padding: 12px 22px }
 img { display: block; max-width: 100%; margin: auto }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; padding: clamp(22px, 6vw, 70px); font: 18px/1.7 var(--serif) }
+mark { background: #fff09b; color: inherit; border-radius: 2px; box-shadow: 0 0 0 2px #fff09b }
 </style>

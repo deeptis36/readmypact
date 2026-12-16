@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use SensitiveParameter;
@@ -70,15 +70,22 @@ PROMPT;
                     'response_format' => ['type' => 'json_object'],
                     'max_completion_tokens' => 6000,
                 ]);
-        } catch (ConnectionException) {
+        } catch (\Throwable $exception) {
+            $this->logModelFailure('analysis', 'connection_exception', config('services.groq.model'), $this->exceptionContext($exception) + ['request_bytes' => strlen($content)]);
             abort(503, 'AI review could not connect. Try again later.');
         }
-        abort_unless($response->successful(), 503, 'AI review is temporarily unavailable. Try the local review.');
+        if (! $response->successful()) {
+            $this->logUpstreamFailure('analysis', config('services.groq.model'), $response, strlen($content));
+            abort(503, 'AI review is temporarily unavailable. Try the local review.');
+        }
 
         $body = $response->json('choices.0.message.content');
         $result = is_string($body) ? json_decode($body, true, 16) : null;
         $failure = 'The AI review could not be verified. Try the local review.';
-        abort_unless(is_array($result) && $response->json('choices.0.finish_reason') === 'stop', 502, $failure);
+        if (! is_array($result) || $response->json('choices.0.finish_reason') !== 'stop') {
+            $this->logModelFailure('analysis', 'invalid_or_incomplete_response', config('services.groq.model'), $this->responseContext($response) + ['request_bytes' => strlen($content)]);
+            abort(502, $failure);
+        }
         $validator = Validator::make($result, [
             'findings' => ['present', 'array', 'list', 'max:16'],
             'findings.*' => ['array:category,explanation,evidence'],
@@ -94,13 +101,18 @@ PROMPT;
             'missing' => ['present', 'array', 'list', 'max:8'],
             'missing.*' => ['required', 'string', 'max:500'],
         ]);
-        abort_if($validator->fails(), 502, $failure);
+        if ($validator->fails()) {
+            $this->logModelFailure('analysis', 'response_validation_failed', config('services.groq.model'), $this->responseContext($response) + ['request_bytes' => strlen($content), 'invalid_fields' => array_keys($validator->errors()->messages())]);
+            abort(502, $failure);
+        }
         $review = $validator->validated();
         foreach ($review['findings'] as $finding) {
             foreach ($finding['evidence'] as $citation) {
                 $source = $sources[$citation['source']] ?? null;
-                abort_unless($source !== null && str_contains($source, $citation['quote'])
-                    && str_contains($source, $citation['section'] ?? ''), 502, $failure);
+                if ($source === null || ! str_contains($source, $citation['quote']) || ! str_contains($source, $citation['section'] ?? '')) {
+                    $this->logModelFailure('analysis', 'citation_verification_failed', config('services.groq.model'), $this->responseContext($response) + ['request_bytes' => strlen($content)]);
+                    abort(502, $failure);
+                }
             }
         }
 
@@ -125,14 +137,21 @@ PROMPT;
                     'messages' => [['role' => 'system', 'content' => self::QUESTION_PROMPT], ['role' => 'user', 'content' => $content]],
                     'temperature' => 0.1, 'reasoning_effort' => 'none', 'response_format' => ['type' => 'json_object'], 'max_completion_tokens' => 4000,
                 ]);
-        } catch (ConnectionException) {
+        } catch (\Throwable $exception) {
+            $this->logModelFailure('question_help', 'connection_exception', 'qwen/qwen3.8-27b', $this->exceptionContext($exception) + ['request_bytes' => strlen($content)]);
             abort(503, 'AI review could not connect. Try again later.');
         }
-        abort_unless($response->successful(), 503, 'AI review is temporarily unavailable. Try again later.');
+        if (! $response->successful()) {
+            $this->logUpstreamFailure('question_help', 'qwen/qwen3.8-27b', $response, strlen($content));
+            abort(503, 'AI review is temporarily unavailable. Try again later.');
+        }
         $body = $response->json('choices.0.message.content');
         $result = is_string($body) ? json_decode($body, true, 16) : null;
         $failure = 'The AI review could not be verified. Try again later.';
-        abort_unless(is_array($result) && $response->json('choices.0.finish_reason') === 'stop', 502, $failure);
+        if (! is_array($result) || $response->json('choices.0.finish_reason') !== 'stop') {
+            $this->logModelFailure('question_help', 'invalid_or_incomplete_response', 'qwen/qwen3.8-27b', $this->responseContext($response) + ['request_bytes' => strlen($content)]);
+            abort(502, $failure);
+        }
         $rules = [
             'purpose' => ['required', 'string', 'max:1200'],
             'asks_of_user' => ['present', 'array', 'list', 'max:10'],
@@ -156,25 +175,36 @@ PROMPT;
             $rules["$group.*.evidence_gap"] = ['present', 'nullable', 'string', 'max:500'];
         }
         $validator = Validator::make($result, $rules);
-        abort_if($validator->fails(), 502, $failure);
+        if ($validator->fails()) {
+            $this->logModelFailure('question_help', 'response_validation_failed', 'qwen/qwen3.8-27b', $this->responseContext($response) + ['request_bytes' => strlen($content), 'invalid_fields' => array_keys($validator->errors()->messages())]);
+            abort(502, $failure);
+        }
         $review = $validator->validated();
-        abort_if(count($review['ask_readmypact']) + count($review['ask_issuer']) > 5, 502, $failure);
+        if (count($review['ask_readmypact']) + count($review['ask_issuer']) > 5) {
+            $this->logModelFailure('question_help', 'too_many_questions', 'qwen/qwen3.8-27b', $this->responseContext($response));
+            abort(502, $failure);
+        }
         foreach ($review['asks_of_user'] as $item) {
-            $this->validateCitations($item['evidence'], $sources, $failure);
+            $this->validateCitations($item['evidence'], $sources, $failure, $response);
         }
         foreach (['ask_readmypact', 'ask_issuer'] as $group) {
             foreach ($review[$group] as $item) {
                 $gap = $item['evidence_gap'] ?? null;
                 if ($gap !== null && $gap !== '') {
-                    abort_unless($group === 'ask_issuer' && str_starts_with($gap, 'Evidence gap:'), 502, $failure);
+                    if ($group !== 'ask_issuer' || ! str_starts_with($gap, 'Evidence gap:')) {
+                        $this->logModelFailure('question_help', 'invalid_evidence_gap', 'qwen/qwen3.8-27b', $this->responseContext($response));
+                        abort(502, $failure);
+                    }
                 }
                 if ($item['evidence'] === []) {
-                    abort_unless(is_string($gap)
-                        && str_starts_with($gap, 'Evidence gap:'), 502, $failure);
+                    if (! is_string($gap) || ! str_starts_with($gap, 'Evidence gap:')) {
+                        $this->logModelFailure('question_help', 'missing_citation_without_evidence_gap', 'qwen/qwen3.8-27b', $this->responseContext($response));
+                        abort(502, $failure);
+                    }
 
                     continue;
                 }
-                $this->validateCitations($item['evidence'], $sources, $failure);
+                $this->validateCitations($item['evidence'], $sources, $failure, $response);
             }
         }
         $review['skipped'] = array_values($skipped);
@@ -188,12 +218,76 @@ PROMPT;
     /** @param list<array{source:string,quote:string}> $citations
      * @param  array<string,string>  $sources
      */
-    private function validateCitations(array $citations, array $sources, string $failure): void
+    private function validateCitations(array $citations, array $sources, string $failure, ?\Illuminate\Http\Client\Response $response = null): void
     {
         foreach ($citations as $citation) {
             $source = $sources[$citation['source']] ?? null;
-            abort_unless($source !== null && $citation['quote'] !== '' && str_contains($source, $citation['quote']), 502, $failure);
+            if ($source === null || $citation['quote'] === '' || ! str_contains($source, $citation['quote'])) {
+                $context = $response ? $this->responseContext($response) : [];
+                $this->logModelFailure('question_help', 'citation_verification_failed', 'qwen/qwen3.8-27b', $context);
+                abort(502, $failure);
+            }
         }
+    }
+
+    /** @return array<string, mixed> */
+    private function responseContext(\Illuminate\Http\Client\Response $response): array
+    {
+        $errorMessage = $response->json('error.message');
+        if (is_string($errorMessage)) {
+            $errorMessage = mb_substr($errorMessage, 0, 500);
+            $errorMessage = preg_replace('/\b(gsk_[A-Za-z0-9_-]+|Bearer\s+\S+)\b/i', '[redacted]', $errorMessage);
+        }
+
+        return [
+            'http_status' => $response->status(),
+            'request_id' => $response->header('x-request-id') ?: $response->header('request-id'),
+            'provider_model' => $response->json('model'),
+            'response_id' => $response->json('id'),
+            'finish_reason' => $response->json('choices.0.finish_reason'),
+            'usage' => $response->json('usage'),
+            'error_type' => $response->json('error.type'),
+            'error_code' => $response->json('error.code'),
+            'error_param' => $response->json('error.param'),
+            'error_message' => $errorMessage,
+            'content_type' => $response->header('content-type'),
+            'groq_region' => $response->header('x-groq-region'),
+        ];
+    }
+
+    private function logUpstreamFailure(string $operation, ?string $model, \Illuminate\Http\Client\Response $response, int $requestBytes): void
+    {
+        if ($response->status() === 429) {
+            Log::warning('Groq rate limit exceeded', $this->responseContext($response) + [
+                'operation' => $operation,
+                'model' => $model,
+                'request_bytes' => $requestBytes,
+                'retry_after' => $response->header('retry-after'),
+                'remaining_tokens' => $response->header('x-ratelimit-remaining-tokens'),
+                'remaining_requests' => $response->header('x-ratelimit-remaining-requests'),
+                'reset_tokens' => $response->header('x-ratelimit-reset-tokens'),
+                'reset_requests' => $response->header('x-ratelimit-reset-requests'),
+            ]);
+
+            return;
+        }
+
+        $this->logModelFailure($operation, 'upstream_error', $model, $this->responseContext($response) + ['request_bytes' => $requestBytes]);
+    }
+
+    /** @return array<string, string> */
+    private function exceptionContext(\Throwable $exception): array
+    {
+        $message = mb_substr($exception->getMessage(), 0, 500);
+        $message = preg_replace('/\b(gsk_[A-Za-z0-9_-]+|Bearer\s+\S+)\b/i', '[redacted]', $message);
+
+        return ['exception' => $exception::class, 'exception_message' => $message];
+    }
+
+    /** @param array<string, mixed> $context */
+    private function logModelFailure(string $operation, string $reason, ?string $model, array $context = []): void
+    {
+        Log::warning('Groq model request failed', ['operation' => $operation, 'reason' => $reason, 'model' => $model] + $context);
     }
 
     private function ensureWithinTokenBudget(string $systemPrompt, string $content, int $completionReserve): void
