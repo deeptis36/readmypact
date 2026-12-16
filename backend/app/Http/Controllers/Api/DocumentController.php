@@ -158,18 +158,59 @@ class DocumentController extends Controller
             && $access['expires'] > now()->timestamp && hash_equals($access['token'], $token);
     }
 
-    public function review(Request $request, string $id, DocumentVault $vault, DocumentReader $reader, DocumentReviewService $service): JsonResponse
+    public function review(Request $request, string $id, DocumentVault $vault, DocumentReader $reader, DocumentReviewService $service, GroqReview $groq): JsonResponse
     {
         $owner = $this->owner($request);
         $input = validator($request->post(), [
             'reader_token' => ['required', 'string', 'size:'.DocumentLimits::READER_TOKEN_LENGTH],
-            'mode' => ['required', 'in:local,groq,questions'],
+            'mode' => ['required', 'in:local,groq,questions,translate'],
             'consent' => ['sometimes', 'accepted'],
             'refresh' => ['sometimes', 'boolean'],
+            'language' => ['required_if:mode,translate', 'in:hi,bn,ta,te,mr,gu,kn,ml,pa,ur,es,fr,ar'],
+            'review' => ['sometimes', 'array'],
         ])->validate();
         abort_unless($this->hasReaderAccess($request, $owner, $id, $input['reader_token']), 403);
         $row = DB::table('documents')->where('user_id', $owner)->where('id', $id)->first();
         abort_unless($row, 404);
+
+        if ($input['mode'] === 'translate') {
+            $languageNames = ['hi' => 'Hindi', 'bn' => 'Bengali', 'ta' => 'Tamil', 'te' => 'Telugu', 'mr' => 'Marathi', 'gu' => 'Gujarati', 'kn' => 'Kannada', 'ml' => 'Malayalam', 'pa' => 'Punjabi', 'ur' => 'Urdu', 'es' => 'Spanish', 'fr' => 'French', 'ar' => 'Arabic'];
+            $review = $input['review'] ?? ($row->question_review_ciphertext
+                ? json_decode(Crypt::decryptString($row->question_review_ciphertext), true, flags: JSON_THROW_ON_ERROR)
+                : null);
+            abort_unless(is_array($review), 409, 'Run a document review before translating it.');
+            $reviewHash = hash('sha256', json_encode($review, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+            $cache = $row->review_translation_cache_ciphertext
+                ? json_decode(Crypt::decryptString($row->review_translation_cache_ciphertext), true, flags: JSON_THROW_ON_ERROR)
+                : [];
+            $cacheKey = $input['language'].':'.$reviewHash;
+            if (isset($cache[$cacheKey])) {
+                return response()->json($cache[$cacheKey])->header('Cache-Control', 'private, no-store');
+            }
+            $labels = [
+                'back' => 'Back to document', 'refresh' => 'Refresh suggestions', 'spot' => 'Spot Important Details',
+                'translate' => 'Translate', 'show_english' => 'Show English', 'choose_language' => 'Choose a language',
+                'translation_sharing' => 'Translation sends the review and its quoted text to Groq. The original file is not sent.',
+                'translating' => 'Translating review…', 'checking' => 'Checking text…', 'heading' => 'What you may want to check',
+                'purpose' => 'About this document', 'clarification' => 'Things that may need clarification',
+                'nothing_unclear' => 'We didn’t find anything unclear in the text we could read.',
+                'skipped_before' => 'We couldn’t check pages', 'skipped_after' => '.',
+                'questions' => 'Questions you may want to ask', 'issuer' => 'Questions for the other person or company',
+                'original_wording' => 'See original wording', 'translation_notice' => 'This translation was made by AI. Check important wording against the original document.',
+                'details_found' => 'Details we found',
+                'local_note' => 'We checked the readable text for common keywords. We may miss details in scanned pages, pictures, or the page layout. Check the original document too.',
+                'no_match' => 'We didn’t find a match here. Please check the document yourself too.',
+                'category_risks' => 'Possible problems', 'category_pricing' => 'Rent and payments',
+                'category_exceptions' => 'Exceptions and special rules', 'category_coverage' => 'What each person must do',
+            ];
+            $cache[$cacheKey] = $groq->translateQuestionReview($review, $labels, $languageNames[$input['language']]);
+            DB::table('documents')->where('user_id', $owner)->where('id', $id)->update([
+                'review_translation_cache_ciphertext' => Crypt::encryptString(json_encode($cache, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)),
+                'updated_at' => now(),
+            ]);
+
+            return response()->json($cache[$cacheKey])->header('Cache-Control', 'private, no-store');
+        }
 
         if ($input['mode'] === 'questions' && ! ($input['refresh'] ?? false) && $row->question_review_ciphertext) {
             return response()->json(json_decode(Crypt::decryptString($row->question_review_ciphertext), true, flags: JSON_THROW_ON_ERROR))

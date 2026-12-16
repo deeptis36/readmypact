@@ -161,13 +161,14 @@ onBeforeUnmount(clear)
 </template>
 
 <style scoped>
-dialog { width: min(94vw, 440px); max-height: 92dvh; padding: 0; color: var(--ink); border: 0; border-radius: 16px; text-align: left }
+dialog { width: min(94vw, 480px); max-height: 92dvh; overflow-y: auto; padding: 0; color: var(--ink); border: 0; border-radius: 16px; text-align: left; overscroll-behavior: contain }
 dialog::backdrop { background: #06162dd1; backdrop-filter: blur(4px) }
-.reading { width: min(96vw, 980px) }
+.reading { width: min(96vw, 1120px) }
 .toolbar, .pager { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 16px 22px; background: white; border-bottom: 1px solid var(--line) }
-.toolbar { position: sticky; top: 0 }
-h2 { font-size: 18px; letter-spacing: normal; overflow-wrap: anywhere }
+.toolbar { position: sticky; top: 0; z-index: 2; min-height: 76px; box-shadow: 0 2px 8px #091b310d }
+.toolbar h2 { min-width: 0; font-size: 20px; line-height: 1.35; letter-spacing: normal; overflow-wrap: anywhere }
 button { color: var(--teal); font-weight: 650; flex: none }
+.toolbar button, .pager button { min-height: 48px; padding: 10px 14px; border: 1px solid #cbd9df; border-radius: 9px; background: white }
 button:disabled { opacity: .5 }
 form { padding: 22px; font-weight: 600 }
 input { display: block; width: 100%; margin: 8px 0 18px; padding: 10px; font: inherit; border: 1px solid #bbc9d7; border-radius: 8px }
@@ -175,6 +176,12 @@ form button { background: var(--mint); color: var(--navy); padding: 12px; justif
 a, [role="status"] { display: block; padding: 18px; color: var(--teal) }
 [role="alert"] { color: #ae2935; padding: 12px 22px }
 img { display: block; max-width: 100%; margin: auto }
-.text { white-space: pre-wrap; overflow-wrap: anywhere; padding: clamp(22px, 6vw, 70px); font: 18px/1.7 var(--serif) }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; padding: clamp(22px, 5vw, 56px); font: 20px/1.8 var(--serif) }
 mark { background: #fff09b; color: inherit; border-radius: 2px; box-shadow: 0 0 0 2px #fff09b }
+@media (max-width: 600px) {
+  .toolbar { gap: 10px; padding: 12px 14px }
+  .toolbar h2 { font-size: 17px }
+  .toolbar button { min-height: 48px; padding: 8px 10px; font-size: 14px }
+  .pager { padding: 12px 14px }
+}
 </style>
